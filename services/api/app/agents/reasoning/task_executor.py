@@ -10,7 +10,7 @@ import logging
 from dataclasses import dataclass, field
 from typing import AsyncIterator, List
 
-from app.agents.reasoning.aggregator import aggregate_reply
+from app.agents.reasoning.aggregator import aggregate_reply, line_for_result
 from app.agents.reasoning.task_graph import PlannedTask, TaskGraph, TaskRunResult
 from app.agents.reasoning.task_status import status_for_task
 from app.agents.tools.executor import ToolExecutionError, execute_tool
@@ -61,8 +61,19 @@ async def _run_wave(wave: List[PlannedTask]) -> List[TaskRunResult]:
 async def execute_graph(graph: TaskGraph) -> List[TaskRunResult]:
     results: List[TaskRunResult] = []
     for wave in graph.execution_waves():
+        for task in wave:
+            await emit_ui_status_runtime(status_for_task(task), phase="working")
         wave_results = await _run_wave(wave)
         results.extend(wave_results)
+        by_id = {r.task_id: r for r in wave_results}
+        for task in wave:
+            run = by_id.get(task.id)
+            if run is None:
+                continue
+            await emit_ui_status_runtime(
+                line_for_result(task, run),
+                phase="idle" if run.ok else "error",
+            )
         logger.info(
             "task_wave_done count=%s ok=%s",
             len(wave),
@@ -81,6 +92,15 @@ async def execute_graph_streaming(graph: TaskGraph) -> AsyncIterator[StreamChunk
             yield StreamChunk(kind="status", text=line)
         wave_results = await _run_wave(wave)
         results.extend(wave_results)
+        by_id = {r.task_id: r for r in wave_results}
+        for task in wave:
+            run = by_id.get(task.id)
+            if run is None:
+                continue
+            await emit_ui_status_runtime(
+                line_for_result(task, run),
+                phase="idle" if run.ok else "error",
+            )
         logger.info(
             "task_wave_done count=%s ok=%s",
             len(wave),

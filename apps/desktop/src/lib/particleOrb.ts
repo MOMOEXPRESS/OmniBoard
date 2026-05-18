@@ -17,6 +17,8 @@ export interface ParticleOrb {
   setState(s: ParticleOrbState): void;
   /** Brief green flash when mic first detects speech (0–1 strength). */
   setVoiceAck(strength: number): void;
+  /** Continuous mic energy input (0–1 strength). */
+  setMicEnergy(strength: number): void;
   setAnalyser(a: AnalyserNode | null): void;
   /** Normalized pointer from orb center (-1..1). vx/vy are recent px/frame deltas. */
   setPointer(nx: number, ny: number, active: boolean, vx?: number, vy?: number): void;
@@ -129,6 +131,7 @@ export function createParticleOrb(
   let ptrVX = 0;
   let ptrVY = 0;
   let voiceAckStrength = 0;
+  let micEnergy = 0;
   let ptrActive = false;
   let smoothPtrX = 0;
   let smoothPtrY = 0;
@@ -160,10 +163,10 @@ export function createParticleOrb(
         targetLineAmount = 0.12;
         break;
       case "listening":
-        targetRadius = 20;
-        targetSpeed = 0.32;
-        targetBright = 0.7;
-        targetLineAmount = 0.35;
+        targetRadius = 20 - micEnergy * 1.8;
+        targetSpeed = 0.32 + micEnergy * 0.25;
+        targetBright = 0.7 + micEnergy * 0.15;
+        targetLineAmount = 0.35 + micEnergy * 0.35;
         break;
       case "thinking":
         targetRadius = 15;
@@ -192,6 +195,7 @@ export function createParticleOrb(
     }
 
     voiceAckStrength *= 0.9;
+    micEnergy *= 0.88;
 
     currentRadius += (targetRadius - currentRadius) * 0.03;
     currentSpeed += (targetSpeed - currentSpeed) * 0.03;
@@ -361,7 +365,7 @@ export function createParticleOrb(
       lineGeo.setDrawRange(0, 0);
     }
 
-    mat.opacity = currentBright + bass * 0.1 + touchAmount * 0.12;
+    mat.opacity = currentBright + bass * 0.1 + touchAmount * 0.12 + micEnergy * 0.1;
     const ackColor = new THREE.Color(GREEN_ACK);
     const errColor = new THREE.Color(RED_ERROR);
     if (state === "error") mat.color.lerp(errColor, 0.08);
@@ -400,6 +404,9 @@ export function createParticleOrb(
     },
     setVoiceAck(strength: number) {
       voiceAckStrength = Math.max(voiceAckStrength, Math.min(1, strength));
+    },
+    setMicEnergy(strength: number) {
+      micEnergy = Math.max(micEnergy, Math.min(1, strength));
     },
     setAnalyser(a: AnalyserNode | null) {
       analyser = a;

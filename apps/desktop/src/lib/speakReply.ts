@@ -1,6 +1,12 @@
 /** Speak assistant replies — API TTS (macOS `say` / Piper) with browser fallback. */
 
 let speakQueue: Promise<void> = Promise.resolve();
+let speechActiveCount = 0;
+
+/** True while TTS is playing (hands-free should not treat silence as mic fault). */
+export function isSpeechActive(): boolean {
+  return speechActiveCount > 0;
+}
 
 function webSpeechSpeak(text: string): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -40,19 +46,22 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise
 export async function speakReply(text: string): Promise<void> {
   const clean = text.trim();
   if (!clean) return;
+  speechActiveCount += 1;
   try {
-    await withTimeout(
-      window.api.voice.speak(clean.slice(0, 4000)),
-      SPEAK_TIMEOUT_MS,
-      "Speech",
-    );
-  } catch {
     try {
+      await withTimeout(
+        window.api.voice.speak(clean.slice(0, 4000)),
+        SPEAK_TIMEOUT_MS,
+        "Speech",
+      );
+    } catch {
       await withTimeout(webSpeechSpeak(clean), SPEAK_TIMEOUT_MS, "Speech");
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : "Voice playback failed";
-      window.dispatchEvent(new CustomEvent("omniboard-toast", { detail: { message: msg } }));
     }
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "Voice playback failed";
+    window.dispatchEvent(new CustomEvent("omniboard-toast", { detail: { message: msg } }));
+  } finally {
+    speechActiveCount = Math.max(0, speechActiveCount - 1);
   }
 }
 
@@ -100,6 +109,7 @@ export function cancelSpeech() {
     void window.api.voice.cancelSpeak();
   }
   speakQueue = Promise.resolve();
+  speechActiveCount = 0;
 }
 
 /** Wait until queued speech finishes (for hands-free resume). */

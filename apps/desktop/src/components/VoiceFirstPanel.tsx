@@ -7,9 +7,11 @@ import { useTypewriter } from "../hooks/useTypewriter";
 import { useWakeWord } from "../hooks/useWakeWord";
 import { useLiveClock } from "../hooks/useLiveClock";
 import { useActionCards } from "../hooks/useActionCards";
+import { useEventStream } from "../hooks/useEventStream";
 import { HomeGlanceStrip } from "./HomeGlanceStrip";
 import { JarvisOrb } from "./JarvisOrb";
 import { WaveformBar } from "./WaveformBar";
+import { VoiceDebugPanel } from "./VoiceDebugPanel";
 import { ORB_SIZE_HERO } from "../lib/orbSizing";
 import { wakePhraseFromEnv } from "../lib/wakePhrases";
 
@@ -17,6 +19,7 @@ export function VoiceFirstPanel() {
   const clock = useLiveClock();
   const { isLeader: voiceLeader } = useVoiceLeader();
   const session = useVoiceSession(voiceLeader);
+  const { liveStatus } = useEventStream(voiceLeader);
   const { cards: actionCards, clearCards } = useActionCards(true);
   const wakePhrase = wakePhraseFromEnv();
   const wakeRef = useRef<ReturnType<typeof useWakeWord> | null>(null);
@@ -75,11 +78,13 @@ export function VoiceFirstPanel() {
 
   const statusLine = useMemo(() => {
     if (wake.status === "error") return wake.statusDetail;
+    if (liveStatus?.message) return liveStatus.message;
     if (wakeListening && !session.conversationSession) {
       return wake.statusDetail || `Say "${wakePhrase}"`;
     }
     return session.statusLine;
   }, [
+    liveStatus?.message,
     session.conversationSession,
     session.statusLine,
     wake.status,
@@ -156,6 +161,7 @@ export function VoiceFirstPanel() {
           </button>
         </div>
       ) : null}
+      <VoiceDebugPanel />
     </div>
   );
 }

@@ -47,3 +47,27 @@ def test_parse_event_datetime_tomorrow_at_time():
     due = parse_event_datetime("team sync at 3pm tomorrow")
     assert due is not None
     assert due.hour in (15, 3)  # 3pm local
+
+
+def test_parse_event_datetime_next_weekday():
+    due = parse_event_datetime("schedule roadmap review next monday at 10am")
+    assert due is not None
+    assert due.hour == 10
+
+
+def test_parse_event_datetime_weekend_noon():
+    due = parse_event_datetime("schedule family brunch this weekend at noon")
+    assert due is not None
+    assert due.hour == 12
+
+
+def test_parse_event_datetime_quarter_past():
+    due = parse_event_datetime("schedule project sync next tuesday at quarter past 3")
+    assert due is not None
+    assert due.minute == 15
+
+
+def test_parse_event_datetime_eod():
+    due = parse_event_datetime("schedule report wrap-up by eod")
+    assert due is not None
+    assert due.hour == 17

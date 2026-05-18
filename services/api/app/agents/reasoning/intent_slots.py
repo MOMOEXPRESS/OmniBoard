@@ -4,6 +4,7 @@ Final validation pass on a TaskGraph — ensure slots are user goals, not comman
 
 from __future__ import annotations
 
+import re
 from typing import Optional
 
 from app.agents.reasoning.slot_sanitizer import (
@@ -56,15 +57,27 @@ def finalize_task_slots(
     if task.tool == "notes_create":
         body = clean_note_body(str(task.arguments.get("body") or ""), segment=segment)
         title = clean_note_body(str(task.arguments.get("title") or ""), segment=segment)
-        if not body and prior_queries:
+        anaphora = bool(re.search(r"\b(this|that|it)\b", segment or "", re.I)) or bool(
+            re.search(r"\b(?:add|put)\s+(?:this|that)\b", segment or "", re.I)
+        )
+        if body.lower() in {"this", "that", "it"} and anaphora:
+            body = ""
+        bare_note = bool(
+            re.match(
+                r"^(?:please\s+)?(?:leave|write|jot|take)\s+(?:a\s+)?note\s*[!?.]*$",
+                (segment or "").strip(),
+                re.I,
+            )
+        )
+        if not body and (anaphora or bare_note) and prior_queries:
             body = prior_queries[-1]
-        if not body and context and context.session_frame:
+        if not body and context and context.session_frame and anaphora:
             sf = context.session_frame
             if sf.last_search_query:
                 body = sf.last_search_query
             elif sf.last_reminder_title:
                 body = sf.last_reminder_title
-        if not body and context and context.prior_user_texts:
+        if not body and anaphora and context and context.prior_user_texts:
             from app.agents.reasoning.slot_sanitizer import extract_search_queries_from_text
 
             for text in reversed(context.prior_user_texts):
@@ -78,6 +91,9 @@ def finalize_task_slots(
             title = body[:80] + ("…" if len(body) > 80 else "")
         if not body:
             body = title
+        seg_clean = (segment or "").strip().lower()
+        if title.lower() == seg_clean or " in notes" in title.lower():
+            title = body[:80] + ("…" if len(body) > 80 else "")
         task.arguments["title"] = title
         task.arguments["body"] = body
         return True

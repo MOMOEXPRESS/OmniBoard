@@ -1,3 +1,127 @@
+# Omniboard
+
+Local-first desktop voice assistant for macOS, built with Electron + FastAPI.
+
+Omniboard is designed to execute real desktop tasks (open apps, search in Safari, reminders, notes, calendar, maps, mail helpers) with deterministic tool execution, fast feedback, and explicit success/failure reporting.
+
+## What It Is For
+
+- Hands-free or tap-to-speak desktop control
+- Multi-step requests like:
+  - "Open Safari and search X, then add a reminder"
+  - "Schedule Y next Monday and write a note"
+- Local-first workflows using Ollama + local tooling
+
+## High-Level Architecture
+
+- `apps/desktop`: Electron + React UI (main panel + overlay orb + captions)
+- `services/api`: FastAPI orchestration and tool execution
+- Reasoning path:
+  1. utterance normalization + comprehension
+  2. deterministic `TaskGraph` planning/execution
+  3. per-task status updates + honest aggregation
+- Integrations:
+  - Ollama for chat/model tasks
+  - faster-whisper for STT
+  - ChromaDB for memory snippets
+  - macOS automation tools (allow-list gated)
+
+## Key Features
+
+- Deterministic multi-task execution with dependency waves
+- Honest result reporting (success/partial/failure per task)
+- Overlay captions with live progress cues ("Searching…", "Adding reminder…")
+- Voice runtime recovery hardening (second-turn stability)
+- Mic-reactive orb visuals + overlay quick controls
+- Golden comprehension test phrases for regression safety
+
+## Quick Start
+
+### Prerequisites
+
+- macOS
+- Node 20+
+- Python 3.11 or 3.12
+- Ollama running locally
+
+### 1) Bootstrap
+
+From repo root:
+
+```bash
+bash "/Users/j.pebalemaurice/Omniboard/scripts/bootstrap.sh"
+```
+
+### 2) Configure env
+
+If missing:
+
+```bash
+cp "/Users/j.pebalemaurice/Omniboard/.env.example" "/Users/j.pebalemaurice/Omniboard/.env"
+```
+
+Set API URL for desktop build/runtime:
+
+```bash
+export VITE_API_URL=http://127.0.0.1:8765
+```
+
+Optional debug:
+
+```bash
+export DEBUG_OMNIBOARD=true
+export VITE_DEBUG_OMNIBOARD=true
+```
+
+### 3) Start app
+
+```bash
+cd "/Users/j.pebalemaurice/Omniboard"
+npm run dev
+```
+
+This starts:
+- FastAPI on `127.0.0.1:8765`
+- Desktop UI (Vite + Electron)
+
+## Useful Dev Commands
+
+### API tests (targeted)
+
+```bash
+source "/Users/j.pebalemaurice/Omniboard/services/api/venv/bin/activate"
+python -m pytest "/Users/j.pebalemaurice/Omniboard/services/api/tests/test_comprehension_multitask.py" "/Users/j.pebalemaurice/Omniboard/services/api/tests/test_slot_sanitizer.py" "/Users/j.pebalemaurice/Omniboard/services/api/tests/test_golden_comprehension.py" "/Users/j.pebalemaurice/Omniboard/services/api/tests/test_tier_b.py" "/Users/j.pebalemaurice/Omniboard/services/api/tests/test_tier_d.py" "/Users/j.pebalemaurice/Omniboard/services/api/tests/test_fast_actions.py" "/Users/j.pebalemaurice/Omniboard/services/api/tests/test_macos_services.py" -q
+```
+
+### Desktop typecheck
+
+```bash
+cd "/Users/j.pebalemaurice/Omniboard/apps/desktop"
+npm run lint
+```
+
+## Troubleshooting (Short)
+
+- **Desktop cannot reach API**
+  - Ensure `VITE_API_URL=http://127.0.0.1:8765`
+  - Check API health: `curl http://127.0.0.1:8765/health`
+
+- **Ollama responses fail**
+  - Confirm Ollama is running on `127.0.0.1:11434`
+  - Pull a model used by `.env`
+
+- **Voice/mic issues**
+  - Enable mic permissions in macOS Privacy settings
+  - Use the overlay/main voice debug panel when `VITE_DEBUG_OMNIBOARD=true`
+
+- **Automation actions blocked**
+  - Verify app/tool allow-lists in `.env`
+  - Grant macOS Automation permissions when prompted
+
+## Notes
+
+- Core path is local-first and deterministic-first for reliability.
+- Some advanced items (wake-word production hardening, multi-monitor overlay targeting, deeper permissions UI) are still roadmap work.
 # Omniboard Core (v0.1)
 
 ## Project location

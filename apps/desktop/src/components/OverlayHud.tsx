@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { ActionCardStrip } from "./ActionCardStrip";
 import { useActionCards } from "../hooks/useActionCards";
@@ -23,6 +23,15 @@ export function OverlayHud() {
   const [captionFading, setCaptionFading] = useState(false);
   const [shownCaption, setShownCaption] = useState("");
   const [dismissing, setDismissing] = useState(false);
+  const [pinned, setPinned] = useState(false);
+
+  const dismissOverlay = useCallback(async () => {
+    if (pinned || dismissing) return;
+    if (session.conversationSession) {
+      await session.endConversation();
+    }
+    await window.api.overlay.hide();
+  }, [dismissing, pinned, session]);
 
   useEffect(() => {
     const off = window.api.wake.onOverlayDismiss(() => {
@@ -115,6 +124,16 @@ export function OverlayHud() {
     void window.api.overlay.reportPhase(phase);
   }, [session.orbPhase, session.voice.orbListening]);
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        void dismissOverlay();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [dismissOverlay]);
+
   if (dismissing) {
     return (
       <div className="overlay-hud flex h-full w-full items-end justify-end gap-3 p-2 pr-4 pb-3">
@@ -127,7 +146,14 @@ export function OverlayHud() {
   }
 
   return (
-    <div className="overlay-hud flex h-full w-full items-end justify-end gap-3 overflow-visible p-2 pr-4 pb-3 pt-2">
+    <div
+      className="overlay-hud flex h-full w-full items-end justify-end gap-3 overflow-visible p-2 pr-4 pb-3 pt-2"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) {
+          void dismissOverlay();
+        }
+      }}
+    >
       <div className="flex min-w-0 flex-1 flex-col items-end justify-end gap-2 text-right">
         <ActionCardStrip cards={actionCards} layout="sidebar" className="max-w-[min(100%,220px)]" />
         <FloatingCaption text={shownCaption} fading={captionFading} />
@@ -144,6 +170,13 @@ export function OverlayHud() {
           onClick={() => void window.api.window.show()}
         >
           Open full app
+        </button>
+        <button
+          type="button"
+          className="overlay-hint max-w-[300px] bg-transparent text-[10px] underline-offset-2 hover:underline"
+          onClick={() => setPinned((v) => !v)}
+        >
+          {pinned ? "Unpin overlay" : "Pin overlay"}
         </button>
       </div>
 

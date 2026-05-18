@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState, type MouseEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
 
 import { ORB_GLOW_PAD_PX, ORB_SIZE_COMPACT, ORB_SIZE_DEFAULT } from "../lib/orbSizing";
 import { GoldenOrbCore } from "./GoldenOrbCore";
@@ -93,6 +93,11 @@ export function JarvisOrb({
     particleRef.current?.setPointer(0, 0, false, 0, 0);
   }, []);
 
+  useEffect(() => {
+    if (!particleOrb) return;
+    particleRef.current?.setMicEnergy(Math.max(0, Math.min(1, energy * 1.15)));
+  }, [energy, particleOrb]);
+
   const shellClass = `golden-orb-shell relative flex shrink-0 items-center justify-center overflow-visible rounded-full border-0 bg-transparent golden-orb-smooth-hover ${
     hovered ? "golden-orb-hovered" : ""
   } ${active ? "golden-orb-active" : ""} ${think ? "golden-orb-think" : ""}`;
@@ -110,6 +115,7 @@ export function JarvisOrb({
         ref={particleRef}
         phase={phase}
         voiceAck={voiceAck}
+        micEnergy={energy}
         size={sizePx}
         className="relative z-10"
       />

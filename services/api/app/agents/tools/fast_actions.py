@@ -9,6 +9,7 @@ import re
 from typing import Optional
 
 from app.agents.reasoning.fuzzy_apps import extract_app_phrase, resolve_app_name
+from app.agents.reasoning.slot_sanitizer import clean_search_query
 from app.agents.tools.executor import ToolExecutionError, execute_tool
 from app.services.macos.calendar import try_calendar_query_reply
 
@@ -18,7 +19,7 @@ _OPEN_APP_RE = re.compile(
 )
 
 _SEARCH_RE = re.compile(
-    r"^\s*(?:please\s+)?(?:search(?:\s+for)?|google|look\s+up)\s+(?P<query>.+?)\s*[!?.]*\s*$",
+    r"^\s*(?:please\s+)?(?:search(?:\s+up)?(?:\s+for)?|google|look\s+up)\s+(?P<query>.+?)(?:\s+(?:in|on)\s+safari)?\s*[!?.]*\s*$",
     re.I,
 )
 
@@ -66,7 +67,7 @@ def try_fast_search_reply(user_text: str) -> Optional[str]:
     m = _SEARCH_RE.match(text)
     if not m:
         return None
-    query = m.group("query").strip()
+    query = clean_search_query(m.group("query").strip())
     if len(query) < 2:
         return None
     try:
@@ -78,9 +79,12 @@ def try_fast_search_reply(user_text: str) -> Optional[str]:
     except json.JSONDecodeError:
         return "Couldn't search — invalid tool response."
     if payload.get("ok"):
+        if payload.get("partial") is True or payload.get("failed_count", 0):
+            why = payload.get("error") or payload.get("detail") or "some steps failed"
+            return f"Partially completed Safari search: {why}."
         summary = payload.get("summary")
-        return str(summary) if summary else f"Searching Safari for {query!r}."
-    err = payload.get("error") or "failed"
+        return str(summary) if summary else f"Searched Safari for {query!r}."
+    err = payload.get("error") or payload.get("detail") or "failed without details"
     return f"Couldn't search in Safari: {err}"
 
 

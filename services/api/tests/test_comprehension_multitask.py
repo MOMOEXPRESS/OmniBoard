@@ -6,7 +6,7 @@ import pytest
 
 from app.agents.reasoning.aggregator import aggregate_reply
 from app.agents.reasoning.comprehension import comprehend, segment_utterance, should_run_deterministic
-from app.agents.reasoning.task_executor import _run_one
+from app.agents.reasoning.task_executor import _run_one, execute_graph
 from app.agents.reasoning.task_graph import PlannedTask, TaskGraph
 from app.agents.reasoning.time_parse import parse_due_datetime
 from app.core.config import get_settings
@@ -68,6 +68,138 @@ def test_parse_due_time():
     assert due.minute == 50
 
 
+def test_parse_due_tomorrow_without_clock_time():
+    due = parse_due_datetime("add a reminder for tomorrow to pay rent")
+    assert due is not None
+    assert due.hour == 9
+
+
+def test_comprehend_reminder_tomorrow_sets_due():
+    graph = comprehend("add a reminder for tomorrow to pay rent")
+    rem = next(t for t in graph.tasks if t.tool == "reminders_add")
+    assert "pay rent" in rem.arguments["title"].lower()
+    assert rem.arguments.get("due_iso")
+
+
+def test_parse_due_relative_in_hours():
+    due = parse_due_datetime("set a reminder in 2 hours to stretch")
+    assert due is not None
+
+
+def test_parse_due_in_half_hour():
+    due = parse_due_datetime("set a reminder in half an hour to stretch")
+    assert due is not None
+
+
+def test_parse_due_tonight_defaults_to_evening():
+    due = parse_due_datetime("remind me tonight to review roadmap")
+    assert due is not None
+    assert due.hour == 20
+
+
+def test_comprehend_set_reminder_in_hours():
+    graph = comprehend("set a reminder in 2 hours to stretch")
+    rem = next(t for t in graph.tasks if t.tool == "reminders_add")
+    assert rem.arguments["title"].lower() == "stretch"
+    assert rem.arguments.get("due_iso")
+
+
+def test_comprehend_set_reminder_in_half_hour():
+    graph = comprehend("set a reminder in half an hour to stretch")
+    rem = next(t for t in graph.tasks if t.tool == "reminders_add")
+    assert rem.arguments["title"].lower() == "stretch"
+    assert rem.arguments.get("due_iso")
+
+
+def test_comprehend_set_reminder_quarter_past():
+    graph = comprehend("set a reminder to call mom at quarter past 3")
+    rem = next(t for t in graph.tasks if t.tool == "reminders_add")
+    assert rem.arguments["title"].lower() == "call mom"
+    assert rem.arguments.get("due_iso")
+
+
+def test_comprehend_set_reminder_noon():
+    graph = comprehend("set a reminder to check lunch options at noon")
+    rem = next(t for t in graph.tasks if t.tool == "reminders_add")
+    assert rem.arguments["title"].lower() == "check lunch options"
+    assert rem.arguments.get("due_iso")
+
+
+def test_comprehend_set_reminder_this_weekend():
+    graph = comprehend("set a reminder this weekend to clean the garage")
+    rem = next(t for t in graph.tasks if t.tool == "reminders_add")
+    assert rem.arguments["title"].lower() == "clean the garage"
+    assert rem.arguments.get("due_iso")
+
+
+def test_comprehend_set_reminder_couple_hours():
+    graph = comprehend("set a reminder in a couple of hours to send follow up")
+    rem = next(t for t in graph.tasks if t.tool == "reminders_add")
+    assert rem.arguments["title"].lower() == "send follow up"
+    assert rem.arguments.get("due_iso")
+
+
+def test_comprehend_set_reminder_few_minutes():
+    graph = comprehend("set a reminder in a few minutes to check the oven")
+    rem = next(t for t in graph.tasks if t.tool == "reminders_add")
+    assert rem.arguments["title"].lower() == "check the oven"
+    assert rem.arguments.get("due_iso")
+
+
+def test_comprehend_set_reminder_eod():
+    graph = comprehend("set a reminder by eod to submit status report")
+    rem = next(t for t in graph.tasks if t.tool == "reminders_add")
+    assert rem.arguments["title"].lower() == "submit status report"
+    assert rem.arguments.get("due_iso")
+
+
+def test_comprehend_set_reminder_tomorrow_morning():
+    graph = comprehend("set a reminder tomorrow morning to call the bank")
+    rem = next(t for t in graph.tasks if t.tool == "reminders_add")
+    assert rem.arguments["title"].lower() == "call the bank"
+    assert rem.arguments.get("due_iso")
+
+
+def test_comprehend_three_task_chain_no_slot_bleed():
+    graph = comprehend(
+        "open safari, search for weather in paris, add a reminder to pack an umbrella tonight, and write a note saying check metro delays"
+    )
+    tools = [t.tool for t in graph.tasks]
+    assert "safari_search" in tools
+    assert "reminders_add" in tools
+    assert "notes_create" in tools
+    rem = next(t for t in graph.tasks if t.tool == "reminders_add")
+    note = next(t for t in graph.tasks if t.tool == "notes_create")
+    assert rem.arguments["title"].lower() == "pack an umbrella"
+    assert note.arguments["body"].lower() == "check metro delays"
+
+
+def test_comprehend_calendar_reminder_note_disambiguation():
+    graph = comprehend(
+        "schedule roadmap review next monday at 10am, then add a reminder in 2 hours to send agenda, and write a note saying prepare budget sheet"
+    )
+    tools = [t.tool for t in graph.tasks]
+    assert "calendar_create_event" in tools
+    assert "reminders_add" in tools
+    assert "notes_create" in tools
+    cal = next(t for t in graph.tasks if t.tool == "calendar_create_event")
+    rem = next(t for t in graph.tasks if t.tool == "reminders_add")
+    note = next(t for t in graph.tasks if t.tool == "notes_create")
+    assert "roadmap review" in cal.arguments["title"].lower()
+    assert "send agenda" in rem.arguments["title"].lower()
+    assert note.arguments["body"].lower() == "prepare budget sheet"
+
+
+def test_comprehend_chain_with_finally_keyword():
+    graph = comprehend(
+        "open safari and search for best laptops, next set a reminder in a couple of hours to compare prices, finally write a note saying shortlist 3 options"
+    )
+    tools = [t.tool for t in graph.tasks]
+    assert "safari_search" in tools
+    assert "reminders_add" in tools
+    assert "notes_create" in tools
+
+
 def test_execution_waves_parallel():
     t1 = PlannedTask("a", "open Safari", "launch_app", "launch_app", {"app_id": "Safari"})
     t2 = PlannedTask("b", "remind milk", "reminder_create", "reminders_add", {"title": "milk"})
@@ -95,6 +227,69 @@ def test_aggregate_mixed_results():
     reply = aggregate_reply([t1, t2], results)
     assert "Opened Safari" in reply
     assert "buy milk" in reply
+
+
+def test_aggregate_partial_and_failure_honesty():
+    from app.agents.reasoning.task_graph import TaskRunResult
+
+    t1 = PlannedTask("a", "", "web_search", "safari_search", {"query": "market news"})
+    t2 = PlannedTask("b", "", "reminder_create", "reminders_add", {"title": "buy milk"})
+    results = [
+        TaskRunResult(
+            "a",
+            "safari_search",
+            True,
+            raw_json=json.dumps({"ok": True, "partial": True, "error": "tab read timeout"}),
+        ),
+        TaskRunResult(
+            "b",
+            "reminders_add",
+            False,
+            error="permission denied",
+            raw_json=json.dumps({"ok": False, "error": "permission denied"}),
+        ),
+    ]
+    reply = aggregate_reply([t1, t2], results)
+    assert "Completed 1 step(s); 1 failed." in reply
+    assert "Partially completed search: tab read timeout." in reply
+    assert "Couldn't add reminder" in reply
+    assert "permission denied" in reply
+
+
+def test_execute_graph_emits_progress_and_result_status(monkeypatch):
+    import asyncio
+    import json as json_lib
+
+    from app.agents.reasoning import task_executor as te
+
+    emitted: list[tuple[str, str]] = []
+
+    async def fake_emit(message: str, *, phase: str = "working"):
+        emitted.append((message, phase))
+
+    def fake_execute_tool(name: str, args):
+        if name == "safari_search":
+            return json_lib.dumps({"ok": True, "summary": "Top results for weather"})
+        return json_lib.dumps({"ok": False, "error": "blocked by permissions"})
+
+    monkeypatch.setattr(te, "emit_ui_status_runtime", fake_emit)
+    monkeypatch.setattr(te, "execute_tool", fake_execute_tool)
+
+    graph = TaskGraph(
+        tasks=[
+            PlannedTask("a", "search", "safari_search", "safari_search", {"query": "weather"}),
+            PlannedTask("b", "remind", "reminder_create", "reminders_add", {"title": "buy milk"}),
+        ],
+        raw_text="",
+    )
+    results = asyncio.run(execute_graph(graph))
+    assert len(results) == 2
+    working = [m for (m, p) in emitted if p == "working"]
+    done = [m for (m, p) in emitted if p in ("idle", "error")]
+    assert any("Searching" in m for m in working)
+    assert any("Adding reminder" in m for m in working)
+    assert any("Top results for weather" in m for m in done)
+    assert any("Couldn't add reminder" in m and "blocked by permissions" in m for m in done)
 
 
 def test_comprehend_fuzzy_launch(monkeypatch):

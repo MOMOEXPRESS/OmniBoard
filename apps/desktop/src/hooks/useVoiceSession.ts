@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { archiveVoiceTurn } from "../lib/archiveVoiceTurn";
 import { mapVoiceToOrbPhase } from "../lib/orbPhaseMap";
 import { awaitSpeakQueue, enqueueSpeak } from "../lib/speakReply";
+import { emitVoiceDebug } from "../lib/voiceDebug";
 import { resolveVoiceStatus } from "../lib/voiceStatus";
 import { useConversationChat } from "./useConversationChat";
 import { useOrbVoice } from "./useOrbVoice";
@@ -23,14 +24,26 @@ export function useVoiceSession(micEnabled = true) {
   const turnBusyRef = useRef(false);
   const streamingRef = useRef(false);
   const listenGenRef = useRef(0);
+  const lastAutoRecoverAtRef = useRef(0);
   const releaseProcessingRef = useRef<() => void>(() => {});
   const startListenRef = useRef<() => Promise<boolean>>(async () => false);
 
   sessionRef.current = conversationSession;
   streamingRef.current = chat.streaming;
 
+  const debugSession = (event: string, extra: Record<string, unknown> = {}) => {
+    emitVoiceDebug("voice-session", event, {
+      session: sessionRef.current,
+      turnBusy: turnBusyRef.current,
+      streaming: streamingRef.current,
+      listenGen: listenGenRef.current,
+      ...extra,
+    });
+  };
+
   const autoListenAgain = useCallback(async () => {
     if (!sessionRef.current || turnBusyRef.current) return;
+    debugSession("autolisten:requested");
     if (streamingRef.current) {
       for (let i = 0; i < 80 && streamingRef.current; i += 1) {
         await new Promise((r) => window.setTimeout(r, 50));
@@ -38,9 +51,10 @@ export function useVoiceSession(micEnabled = true) {
     }
     const gen = ++listenGenRef.current;
     releaseProcessingRef.current();
-    await new Promise((r) => window.setTimeout(r, 280));
+    await new Promise((r) => window.setTimeout(r, 450));
     if (gen !== listenGenRef.current || !sessionRef.current || turnBusyRef.current) return;
-    await startListenRef.current();
+    const ok = await startListenRef.current();
+    debugSession("autolisten:started", { ok });
   }, []);
 
   const finishTurnRef = useRef(async (_u: string, _a: string) => {});
@@ -58,6 +72,7 @@ export function useVoiceSession(micEnabled = true) {
       }
       turnBusyRef.current = true;
       listenGenRef.current += 1;
+      debugSession("turn:start", { textLen: trimmed.length });
       setTurnActive(true);
       setLastUserLine(trimmed);
       setDisplayAssistant("");
@@ -74,6 +89,7 @@ export function useVoiceSession(micEnabled = true) {
           [...chat.messages].reverse().find((m) => m.role === "assistant")?.content?.trim() ?? "";
       } finally {
         turnBusyRef.current = false;
+        debugSession("turn:complete", { assistantLen: assistantAcc.length });
       }
       if (sessionRef.current) await finishTurnRef.current(trimmed, assistantAcc);
       else {
@@ -110,6 +126,7 @@ export function useVoiceSession(micEnabled = true) {
   releaseProcessingRef.current = voice.releaseProcessing;
 
   finishTurnRef.current = async (userText: string, assistantText: string) => {
+    debugSession("finish:await-speak");
     await awaitSpeakQueue();
     const assistant = assistantText.trim();
     if (userText.trim() && assistant && !assistant.startsWith("Error:")) {
@@ -125,7 +142,7 @@ export function useVoiceSession(micEnabled = true) {
     setDisplayAssistant("");
     setTurnActive(false);
     voice.setLiveText("");
-    await new Promise((r) => window.setTimeout(r, 200));
+    await new Promise((r) => window.setTimeout(r, 350));
     await autoListenAgain();
   };
 
@@ -177,6 +194,21 @@ export function useVoiceSession(micEnabled = true) {
     await voice.resetForListen();
     if (sessionRef.current) await autoListenAgain();
   }, [autoListenAgain, chat, voice]);
+
+  useEffect(() => {
+    if (!conversationSession) return;
+    if (!voice.micFault) return;
+    if (chat.streaming || voice.orbListening || turnBusyRef.current) return;
+    const now = Date.now();
+    if (now - lastAutoRecoverAtRef.current < 12_000) return;
+    lastAutoRecoverAtRef.current = now;
+    debugSession("recover:auto-mic-fault");
+    const t = window.setTimeout(() => {
+      if (!sessionRef.current || chat.streaming || voice.orbListening || turnBusyRef.current) return;
+      void recoverStuck();
+    }, 500);
+    return () => window.clearTimeout(t);
+  }, [chat.streaming, conversationSession, recoverStuck, voice.micFault, voice.orbListening]);
 
   const handleOrbActivate = useCallback(() => {
     const stuck =

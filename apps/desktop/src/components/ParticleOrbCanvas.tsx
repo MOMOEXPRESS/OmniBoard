@@ -8,11 +8,13 @@ type OrbPhase = "idle" | "listening" | "processing" | "live" | "error" | "transc
 export type ParticleOrbHandle = {
   setPointer: ParticleOrb["setPointer"];
   setVoiceAck: ParticleOrb["setVoiceAck"];
+  setMicEnergy: ParticleOrb["setMicEnergy"];
 };
 
 type Props = {
   phase: OrbPhase;
   voiceAck?: number;
+  micEnergy?: number;
   size?: number;
   className?: string;
 };
@@ -27,7 +29,7 @@ function mapPhase(phase: OrbPhase): ParticleOrbState {
 
 /** Three.js gold particle orb — reacts to pointer via `setPointer`. */
 export const ParticleOrbCanvas = forwardRef<ParticleOrbHandle, Props>(function ParticleOrbCanvas(
-  { phase, voiceAck = 0, size = ORB_SIZE_DEFAULT, className = "" },
+  { phase, voiceAck = 0, micEnergy = 0, size = ORB_SIZE_DEFAULT, className = "" },
   ref,
 ) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -41,6 +43,9 @@ export const ParticleOrbCanvas = forwardRef<ParticleOrbHandle, Props>(function P
       },
       setVoiceAck: (s) => {
         orbRef.current?.setVoiceAck(s);
+      },
+      setMicEnergy: (s) => {
+        orbRef.current?.setMicEnergy(s);
       },
     }),
     [],
@@ -65,6 +70,10 @@ export const ParticleOrbCanvas = forwardRef<ParticleOrbHandle, Props>(function P
   useEffect(() => {
     if (voiceAck > 0) orbRef.current?.setVoiceAck(voiceAck);
   }, [voiceAck]);
+
+  useEffect(() => {
+    if (micEnergy > 0) orbRef.current?.setMicEnergy(micEnergy);
+  }, [micEnergy]);
 
   useEffect(() => {
     const syncPaused = () => {

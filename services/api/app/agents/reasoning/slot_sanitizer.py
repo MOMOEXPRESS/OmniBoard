@@ -76,6 +76,16 @@ _NOTE_PREFIXES = (
 )
 
 # Patterns to recover search topics from prior turns or compound utterances.
+# When a greedy regex captured past the next compound clause, cut here.
+_COMPOUND_TAIL = re.compile(
+    r"\s+and\s+(?:"
+    r"add(?:\s+a)?\s+reminder|set(?:\s+a)?\s+reminder|remind\s+me|create\s+(?:a\s+)?reminder|"
+    r"leave\s+(?:a\s+)?note|write\s+(?:a\s+)?note|jot\s+(?:a\s+)?note|put\s+.+\s+in\s+notes?|"
+    r"open|launch|start|schedule|book|draft|compose|append|list|show|find|directions?"
+    r")\b",
+    re.I,
+)
+
 _QUERY_EXTRACTORS = (
     re.compile(
         r"\b(?:search(?:\s+up)?|look\s+up|google)\s+(?:for\s+)?(?P<q>.+?)(?:\s+(?:in|on)\s+safari)?\s*$",
@@ -97,11 +107,23 @@ _QUERY_EXTRACTORS = (
 )
 
 
+def strip_compound_tail(text: str) -> str:
+    """Drop text belonging to a later clause in the same utterance."""
+    t = (text or "").strip()
+    if not t:
+        return t
+    m = _COMPOUND_TAIL.search(t)
+    if m:
+        t = t[: m.start()].strip()
+    return t
+
+
 def clean_search_query(query: str) -> str:
     """Remove Safari-as-channel phrasing; keep the actual search subject."""
-    q = (query or "").strip()
+    q = strip_compound_tail((query or "").strip())
     if not q:
         return q
+    q = re.sub(r"^up\s+", "", q, flags=re.I)
     q = _CHANNEL_SAFARI.sub("", q)
     q = _CHANNEL_WEB.sub("", q)
     q = _INLINE_CHANNEL_SAFARI.sub(" ", q)
@@ -116,7 +138,8 @@ def clean_reminder_title(title: str, *, segment: str = "") -> str:
     """Drop command words so Reminders store the task, not the instruction."""
     t = (title or "").strip()
     if not t and segment:
-        t = segment.strip()
+        t = strip_compound_tail(segment.strip())
+    t = strip_compound_tail(t)
     lowered = t.lower()
     changed = True
     while changed and t:
@@ -133,6 +156,77 @@ def clean_reminder_title(title: str, *, segment: str = "") -> str:
             lowered = t.lower()
             changed = True
     t = re.sub(r"^(?:to|about)\s+", "", t, flags=re.I).strip()
+    t = re.sub(r"^(?:for|on)\s+(?:today|tomorrow)\s+(?:to\s+)?", "", t, flags=re.I).strip()
+    t = re.sub(r"^(?:today|tomorrow)\s+(?:to\s+)?", "", t, flags=re.I).strip()
+    t = re.sub(
+        r"^in\s+\d{1,3}\s*(?:minutes?|mins?|hours?|hrs?|hr|min)\s+(?:to\s+)?",
+        "",
+        t,
+        flags=re.I,
+    ).strip()
+    t = re.sub(r"^in\s+half\s+(?:an\s+)?hour\s+(?:to\s+)?", "", t, flags=re.I).strip()
+    t = re.sub(r"^in\s+(?:a\s+)?couple\s+of\s+hours?\s+(?:to\s+)?", "", t, flags=re.I).strip()
+    t = re.sub(r"^in\s+(?:a\s+)?few\s+minutes?\s+(?:to\s+)?", "", t, flags=re.I).strip()
+    t = re.sub(
+        r"^(?:for\s+)?next\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\s+(?:to\s+)?",
+        "",
+        t,
+        flags=re.I,
+    ).strip()
+    t = re.sub(
+        r"^(?:for\s+)?this\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\s+(?:to\s+)?",
+        "",
+        t,
+        flags=re.I,
+    ).strip()
+    t = re.sub(r"^(?:for\s+)?tonight\s+(?:to\s+)?", "", t, flags=re.I).strip()
+    t = re.sub(r"^(?:for\s+)?this\s+weekend\s+(?:to\s+)?", "", t, flags=re.I).strip()
+    t = re.sub(r"^(?:for\s+)?next\s+week\s+(?:to\s+)?", "", t, flags=re.I).strip()
+    t = re.sub(r"^(?:for\s+)?this\s+week\s+(?:to\s+)?", "", t, flags=re.I).strip()
+    t = re.sub(r"^(?:at\s+)?(?:noon|midnight)\s+(?:to\s+)?", "", t, flags=re.I).strip()
+    t = re.sub(
+        r"^(?:by\s+)?(?:eod|end of day|close of business|cob)\s+(?:to\s+)?",
+        "",
+        t,
+        flags=re.I,
+    ).strip()
+    t = re.sub(
+        r"^(?:for\s+)?(?:tomorrow|today)\s+(?:morning|afternoon|evening|first thing)\s+(?:to\s+)?",
+        "",
+        t,
+        flags=re.I,
+    ).strip()
+    t = re.sub(
+        r"^(?:for\s+)?(?:this\s+)?(?:morning|afternoon|evening|first thing)\s+(?:to\s+)?",
+        "",
+        t,
+        flags=re.I,
+    ).strip()
+    t = re.sub(
+        r"^(?:at\s+)?(?:quarter\s+(?:past|to)|half\s+past)\s+\d{1,2}(?:\s*(?:am|pm))?\s+(?:to\s+)?",
+        "",
+        t,
+        flags=re.I,
+    ).strip()
+    t = re.sub(r"\s+(?:today|tomorrow|tonight)\s*[,.!?;:]*$", "", t, flags=re.I).strip()
+    t = re.sub(
+        r"\s+(?:today|tomorrow)\s+(?:morning|afternoon|evening|first thing)\s*[,.!?;:]*$",
+        "",
+        t,
+        flags=re.I,
+    ).strip()
+    t = re.sub(r"\s+(?:this\s+)?(?:morning|afternoon|evening|first thing)\s*[,.!?;:]*$", "", t, flags=re.I).strip()
+    t = re.sub(r"\s+this\s+weekend\s*[,.!?;:]*$", "", t, flags=re.I).strip()
+    t = re.sub(r"\s+(?:next|this)\s+week\s*[,.!?;:]*$", "", t, flags=re.I).strip()
+    t = re.sub(r"\s+(?:next|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\s*[,.!?;:]*$", "", t, flags=re.I).strip()
+    t = re.sub(r"\s+(?:at\s+)?(?:noon|midnight)\s*[,.!?;:]*$", "", t, flags=re.I).strip()
+    t = re.sub(r"\s+(?:by\s+)?(?:eod|end of day|close of business|cob)\s*[,.!?;:]*$", "", t, flags=re.I).strip()
+    t = re.sub(
+        r"\s+(?:at\s+)?(?:quarter\s+(?:past|to)|half\s+past)\s+\d{1,2}(?:\s*(?:am|pm))?\s*[,.!?;:]*$",
+        "",
+        t,
+        flags=re.I,
+    ).strip()
     t = re.sub(r"\s+at\s+\d{1,2}(?::\d{2})?\s*(?:am|pm)?\s*$", "", t, flags=re.I).strip()
     return t
 
@@ -160,7 +254,8 @@ def clean_note_body(body: str, *, segment: str = "") -> str:
     """Strip note-command phrasing; keep the content to store in Notes."""
     t = (body or "").strip()
     if not t and segment:
-        t = segment.strip()
+        t = strip_compound_tail(segment.strip())
+    t = strip_compound_tail(t)
     lowered = t.lower()
     changed = True
     while changed and t:
@@ -171,6 +266,8 @@ def clean_note_body(body: str, *, segment: str = "") -> str:
                 lowered = t.lower()
                 changed = True
                 break
+    t = re.sub(r"^in\s+(?:my\s+)?notes?\s+(?:saying|that says?)\s+", "", t, flags=re.I).strip()
+    t = re.sub(r"^in\s+(?:my\s+)?notes?\s+", "", t, flags=re.I).strip()
     t = re.sub(r"^(?:to|about|saying)\s+", "", t, flags=re.I).strip()
     return t
 

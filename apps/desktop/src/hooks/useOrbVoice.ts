@@ -3,6 +3,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { API_URL } from "../config";
 import { createMicAnalyser, rmsFromAnalyser } from "../lib/audioLevels";
 import { isElectron } from "../lib/runtime";
+import { isSpeechActive } from "../lib/speakReply";
+import { emitVoiceDebug } from "../lib/voiceDebug";
 import { createWebSpeechInput, webSpeechAvailable } from "../lib/webSpeech";
 
 export type OrbVoicePhase = "idle" | "ready" | "orb_listen" | "processing" | "error";
@@ -22,6 +24,7 @@ const MAX_UTTERANCE_MS = 45_000;
 const TRANSCRIBE_TIMEOUT_MS = 28_000;
 const MIN_FINAL_CHARS = 2;
 const MIN_FINAL_CHARS_SESSION = 4;
+const TTS_LISTEN_GUARD_MS = 4200;
 
 const NOISE_UTTERANCE_RE =
   /^(?:uh+|um+|hmm*|ah+|oh+|yeah|ok|okay|huh|mm+)[\s!.?]*$/i;
@@ -86,6 +89,16 @@ export function useOrbVoice(
   const lastFinalAtRef = useRef(0);
 
   completeRef.current = onUtteranceComplete;
+
+  const debugVoice = (event: string, extra: Record<string, unknown> = {}) => {
+    emitVoiceDebug("voice", event, {
+      phase: phaseRef.current,
+      orbSession: orbSessionRef.current,
+      finalizing: finalizingRef.current,
+      micFault,
+      ...extra,
+    });
+  };
 
   const setLiveTextTracked = useCallback((t: string) => {
     liveTextRef.current = t;
@@ -200,12 +213,24 @@ export function useOrbVoice(
   const inSession = useCallback(() => sessionRef?.() === true, [sessionRef]);
   const beginListenRef = useRef<() => void>(() => {});
 
+  const waitForSpeechToFinish = useCallback(async () => {
+    if (!inSession()) return;
+    if (!isSpeechActive()) return;
+    setStatusHint("Waiting for speech to finish…");
+    const start = performance.now();
+    while (isSpeechActive() && performance.now() - start < TTS_LISTEN_GUARD_MS) {
+      await new Promise((r) => window.setTimeout(r, 80));
+    }
+  }, [inSession]);
+
   const deliverText = useCallback(
     async (text: string) => {
       const trimmed = text.trim();
       const minChars = inSession() ? MIN_FINAL_CHARS_SESSION : MIN_FINAL_CHARS;
+      debugVoice("deliver:start", { textLen: trimmed.length, minChars });
 
       if (inSession() && trimmed && isLikelyNoiseUtterance(trimmed)) {
+        debugVoice("deliver:noise-ignored", { text: trimmed.slice(0, 60) });
         setStatusHint("Still listening…");
         finalizingRef.current = false;
         orbSessionRef.current = true;
@@ -216,6 +241,7 @@ export function useOrbVoice(
       }
 
       if (!trimmed || trimmed.length < minChars) {
+        debugVoice("deliver:too-short", { textLen: trimmed.length, minChars });
         if (inSession()) {
           setStatusHint("Still listening…");
           finalizingRef.current = false;
@@ -258,9 +284,11 @@ export function useOrbVoice(
         ]);
       } catch (err) {
         const msg = err instanceof Error ? err.message : "Request failed";
+        debugVoice("deliver:error", { message: msg });
         setStatusHint(msg.slice(0, 120));
         console.error("[omniboard:voice] send failed", err);
       } finally {
+        debugVoice("deliver:done", { session });
         finalizingRef.current = false;
         heardSpeechRef.current = false;
         setHeardSpeech(false);
@@ -274,13 +302,14 @@ export function useOrbVoice(
         }
       }
     },
-    [inSession, setLiveTextTracked],
+    [inSession, setLiveTextTracked, micFault],
   );
 
   const finalizeRef = useRef<() => Promise<void>>(async () => {});
 
   const finalizeOrbSession = useCallback(async () => {
     if (finalizingRef.current || !orbSessionRef.current) return;
+    debugVoice("finalize:begin");
 
     finalizingRef.current = true;
     orbSessionRef.current = false;
@@ -303,6 +332,7 @@ export function useOrbVoice(
     }
 
     if (text) {
+      debugVoice("finalize:text-ready", { textLen: text.length });
       await deliverText(text);
     } else {
       const blob = mergedBlob();
@@ -313,6 +343,7 @@ export function useOrbVoice(
       );
       setPhase("ready");
       finalizingRef.current = false;
+      debugVoice("finalize:no-text");
     }
   }, [deliverText, stopRecorder, transcribeOnce, mergedBlob]);
 
@@ -324,6 +355,7 @@ export function useOrbVoice(
       const now = performance.now();
       if (now - lastFinalAtRef.current < 400) return;
       lastFinalAtRef.current = now;
+      debugVoice("webspeech:final", { textLen: text.trim().length });
 
       finalizingRef.current = true;
       orbSessionRef.current = false;
@@ -335,7 +367,7 @@ export function useOrbVoice(
       setStatusHint("Thinking…");
       await deliverText(text);
     },
-    [deliverText, stopRecorder],
+    [deliverText, stopRecorder, micFault],
   );
 
   const runAnalyserLoop = useCallback(() => {
@@ -392,13 +424,19 @@ export function useOrbVoice(
         if (
           orbSessionRef.current &&
           !heardSpeechRef.current &&
+          !isSpeechActive() &&
           sessionStartedRef.current > 0 &&
-          now - sessionStartedRef.current > 4500 &&
-          now - lastRmsAtRef.current > 3500
+          now - sessionStartedRef.current > (inSession() ? 8000 : 4500) &&
+          now - lastRmsAtRef.current > (inSession() ? 5000 : 3500)
         ) {
           setMicFault(true);
           setPhase("error");
           setStatusHint("Microphone not picking up sound — tap orb to retry");
+          debugVoice("mic:fault-timeout", {
+            inSession: inSession(),
+            sinceStartMs: now - sessionStartedRef.current,
+            sinceRmsMs: now - lastRmsAtRef.current,
+          });
         }
       }
 
@@ -503,6 +541,7 @@ export function useOrbVoice(
 
   const beginListenSession = useCallback(async (): Promise<boolean> => {
     if (!micEnabled) return false;
+    debugVoice("listen:begin");
     if (inSession()) {
       const ok = await refreshMicStream();
       if (!ok) return false;
@@ -510,6 +549,7 @@ export function useOrbVoice(
       const micOk = await ensureMic();
       if (!micOk) return false;
     }
+    await waitForSpeechToFinish();
 
     orbSessionRef.current = true;
     finalizingRef.current = false;
@@ -542,6 +582,7 @@ export function useOrbVoice(
       if (ws) {
         await new Promise((r) => window.setTimeout(r, 180));
         ws.start();
+        debugVoice("listen:webspeech-started");
         setStatusHint(
           inSession()
             ? "Listening — pause when you finish speaking"
@@ -549,6 +590,7 @@ export function useOrbVoice(
         );
         if (!inSession()) armRecorder();
       } else {
+        debugVoice("listen:webspeech-unavailable-fallback");
         setStatusHint(
           inSession()
             ? "Listening — pause when you finish speaking"
@@ -557,6 +599,7 @@ export function useOrbVoice(
         armRecorder();
       }
     } else {
+      debugVoice("listen:whisper-path");
       setStatusHint(
         inSession() ? "Listening — speak, then pause ~2.5s" : "Listening — speak, then pause ~1.5s",
       );
@@ -572,6 +615,7 @@ export function useOrbVoice(
     setLiveTextTracked,
     stopRecorder,
     useWebSpeech,
+    waitForSpeechToFinish,
     micEnabled,
   ]);
 
@@ -586,10 +630,12 @@ export function useOrbVoice(
   const releaseProcessing = useCallback(() => {
     finalizingRef.current = false;
     orbSessionRef.current = false;
+    setMicFault(false);
     setOrbListening(false);
     setPhase("ready");
     setStatusHint("");
-  }, []);
+    debugVoice("state:release-processing");
+  }, [micFault]);
 
   const resetForListen = useCallback(async () => {
     webSpeechRef.current?.stop();
@@ -601,11 +647,13 @@ export function useOrbVoice(
     speakingRef.current = false;
     heardSpeechRef.current = false;
     setHeardSpeech(false);
+    setMicFault(false);
     blobPartsRef.current = [];
     setOrbListening(false);
     setPhase("ready");
     setStatusHint("");
-  }, [stopRecorder]);
+    debugVoice("state:reset-for-listen");
+  }, [stopRecorder, micFault]);
 
   const toggleOrbSession = useCallback(async () => {
     if (orbSessionRef.current) {
@@ -621,6 +669,7 @@ export function useOrbVoice(
 
   const startListeningFromWake = useCallback(async () => {
     if (orbSessionRef.current && phaseRef.current === "orb_listen") return true;
+    debugVoice("wake:start-listen-request");
     releaseProcessing();
     const idle = await waitForIdle();
     if (!idle) {
@@ -631,8 +680,9 @@ export function useOrbVoice(
     const micOk = await ensureMic();
     if (!micOk) return false;
     const ok = await beginListenSession();
+    debugVoice("wake:start-listen-result", { ok, phase: phaseRef.current });
     return ok && (phaseRef.current === "orb_listen" || phaseRef.current === "ready");
-  }, [beginListenSession, ensureMic, releaseProcessing, resetForListen, waitForIdle]);
+  }, [beginListenSession, ensureMic, releaseProcessing, resetForListen, waitForIdle, micFault]);
 
   beginListenRef.current = () => {
     void beginListenSession();

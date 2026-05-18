@@ -21,22 +21,23 @@ from app.agents.tools.fast_actions import extract_raw_user_text
 from app.services.macos.calendar import detect_range_hint
 
 _SPLIT_RE = re.compile(
-    r"\s+(?:and|also|plus)\s+|\s*,\s*(?=\s*(?:open|launch|start|add|remind|leave|write|jot|take|show|list|find|directions|what))",
+    r"\s+(?:and|also|plus|after that|afterwards|finally)\s+|\s*[;,]\s*"
+    r"(?=\s*(?:(?:next|then|finally)\s+)?(?:open|launch|start|search|look\s+up|google|add|set|create|remind|leave|write|jot|take|put|show|list|find|directions|what|schedule|book|draft|compose|append))",
     re.I,
 )
-_THEN_SPLIT = re.compile(r"\s+then\s+", re.I)
+_THEN_SPLIT = re.compile(r"\s+(?:then|and then)\s+", re.I)
 
 _LAUNCH_ONLY = re.compile(
     r"^\s*(?:please\s+)?(?:open|launch|start)\s+(?:the\s+)?(?P<app>[A-Za-z][A-Za-z0-9\s]{0,40})(?:\s+app)?\s*[!?.]*\s*$",
     re.I,
 )
 _REMINDER_CREATE = re.compile(
-    r"\b(?:add\s+(?:a\s+)?reminder|remind\s+me(?:\s+to)?|create\s+(?:a\s+)?reminder|don'?t\s+forget(?:\s+to)?)"
-    r"(?:\s+(?:to|about))?\s*(?P<title>[^.!?]+?)(?:\s+at\s+|\s*$)",
+    r"\b(?:add\s+(?:a\s+)?reminder|set\s+(?:a\s+)?reminder|remind\s+me(?:\s+to)?|create\s+(?:a\s+)?reminder|don'?t\s+forget(?:\s+to)?)"
+    r"(?:\s+(?:to|about)\b)?\s*(?P<title>[^.!?]+?)(?:\s+at\s+|\s*$)",
     re.I,
 )
 _REMINDER_SIMPLE = re.compile(
-    r"\b(?:add\s+(?:a\s+)?reminder|remind\s+me)\b(?P<rest>.+)",
+    r"\b(?:add\s+(?:a\s+)?reminder|set\s+(?:a\s+)?reminder|remind\s+me)\b(?P<rest>.+)",
     re.I,
 )
 _CALENDAR_READ = re.compile(
@@ -68,6 +69,19 @@ _SAFARI_SEARCH_TRAILING = re.compile(
 )
 _NOTES_CREATE = re.compile(
     r"\b(?:leave|write|jot|take)\s+(?:a\s+)?note(?:\s+(?:about|that|saying))?\s+(?P<body>.+?)\s*$",
+    re.I,
+)
+_NOTES_WRITE_IN = re.compile(
+    r"^\s*(?:please\s+)?(?:write|put)\s+(?P<body>.+?)\s+in\s+(?:my\s+)?notes?\s*[!?.]*\s*$",
+    re.I,
+)
+_NOTES_WRITE_NOTE_IN = re.compile(
+    r"^\s*(?:please\s+)?write\s+(?:a\s+)?note\s+in\s+(?:my\s+)?notes?\s+"
+    r"(?:saying|that says?)\s+(?P<body>.+?)\s*[!?.]*\s*$",
+    re.I,
+)
+_NOTES_SAYING = re.compile(
+    r"^\s*(?:please\s+)?(?:leave|write)\s+(?:a\s+)?note\s+(?:saying|that says?)\s+(?P<body>.+?)\s*[!?.]*\s*$",
     re.I,
 )
 _NOTES_ANAPHORA = re.compile(r"\b(?:add|put)\s+(?:this|that)\s+(?:to|in)\s+notes?\b", re.I)
@@ -191,6 +205,7 @@ _GMAIL_WEB = re.compile(
     re.I,
 )
 _SAFARI_IN_SEGMENT = re.compile(r"\b(?:on|in|using|with)\s+(?:the\s+)?safari\b|open\s+safari\b", re.I)
+_OPEN_REMINDERS = re.compile(r"^\s*(?:please\s+)?(?:open|launch|start)\s+(?:the\s+)?reminders?\b", re.I)
 
 
 def segment_utterance(text: str) -> List[str]:
@@ -212,6 +227,14 @@ def _new_id() -> str:
 
 
 def _parse_reminder_segment(seg: str) -> Optional[PlannedTask]:
+    if _OPEN_REMINDERS.match(seg):
+        return None
+    if not re.match(
+        r"^\s*(?:please\s+)?(?:(?:next|then|finally)\s+)?(?:add|set|create|remind|don'?t\s+forget)\b",
+        seg,
+        re.I,
+    ):
+        return None
     m = _REMINDER_CREATE.search(seg) or _REMINDER_SIMPLE.search(seg)
     if not m:
         if "reminder" not in seg.lower() and "remind" not in seg.lower():
@@ -362,11 +385,17 @@ def _collapse_redundant_safari_launch(tasks: List[PlannedTask]) -> List[PlannedT
 
 
 def _parse_launch_segment(seg: str) -> Optional[PlannedTask]:
+    # Let Safari search parser handle "open safari and search ..." compounds.
+    if re.search(r"\bopen\s+safari\b", seg, re.I) and re.search(r"\b(?:search|look\s+up|google)\b", seg, re.I):
+        return None
     app_phrase = extract_app_phrase(seg)
     if not app_phrase:
         m = _LAUNCH_ONLY.match(seg)
         if m:
             app_phrase = m.group("app").strip()
+    if not app_phrase:
+        return None
+    app_phrase = re.sub(r"\s+(?:and|then)\s*$", "", app_phrase, flags=re.I).strip()
     if not app_phrase:
         return None
     canonical, conf = resolve_app_name(app_phrase)
@@ -600,6 +629,8 @@ def _parse_segment(seg: str) -> Optional[PlannedTask]:
 def _parse_calendar_create_segment(seg: str) -> Optional[PlannedTask]:
     if re.search(r"\b(?:what'?s|show|list|anything)\b", seg, re.I):
         return None
+    if re.search(r"\b(?:remind|reminder)\b", seg, re.I):
+        return None
     m = (
         _CALENDAR_CREATE.search(seg)
         or _CALENDAR_CREATE_EXPLICIT.search(seg)
@@ -699,14 +730,23 @@ def _parse_notes_segment(seg: str) -> Optional[PlannedTask]:
     append = _parse_notes_append_segment(seg)
     if append:
         return append
-    m = _NOTES_CREATE.search(seg)
+    body = ""
+    m = (
+        _NOTES_WRITE_NOTE_IN.match(seg)
+        or _NOTES_WRITE_IN.match(seg)
+        or _NOTES_SAYING.match(seg)
+        or _NOTES_CREATE.search(seg)
+    )
     if m:
         body = (m.group("body") or "").strip()
-    elif _NOTES_ANAPHORA.search(seg) or re.search(r"\b(?:leave|write|jot|take)\s+(?:a\s+)?note\b", seg, re.I):
-        # Bare “leave a note” in a compound utterance — body filled in finalize_graph.
+    elif _NOTES_ANAPHORA.search(seg):
         body = ""
-        if not re.match(r"^(?:please\s+)?(?:leave|write|jot|take)\s+(?:a\s+)?note\s*[!?.]*$", seg, re.I):
-            body = seg
+    elif re.match(
+        r"^(?:please\s+)?(?:leave|write|jot|take)\s+(?:a\s+)?note\s*[!?.]*$",
+        seg,
+        re.I,
+    ):
+        body = ""
     else:
         return None
     return PlannedTask(
@@ -723,24 +763,6 @@ def comprehend(user_text: str, *, context: TurnContext | None = None) -> TaskGra
     raw = extract_raw_user_text(user_text)
     segments = segment_utterance(raw)
     tasks: List[PlannedTask] = []
-    combined = _COMBINED_SAFARI_SEARCH.search(raw)
-    if combined:
-        q = clean_search_query((combined.group("q") or "").strip())
-        if q:
-            graph = TaskGraph(
-                tasks=[
-                    PlannedTask(
-                        id=_new_id(),
-                        segment_text=raw,
-                        intent="safari_search",
-                        tool="safari_search",
-                        arguments={"query": q, "read_results": True},
-                        confidence=0.92,
-                    )
-                ],
-                raw_text=raw,
-            )
-            return finalize_graph(graph, context=context)
 
     for seg in segments:
         task = _parse_segment(seg)
