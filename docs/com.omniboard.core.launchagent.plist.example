@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Optional launchd template for power users who prefer a LaunchAgent over Electron Login Items.
+
+  Steps (manual):
+  1) Edit ProgramArguments to point at your packaged Omniboard binary or `npm run` wrapper.
+  2) Copy to ~/Library/LaunchAgents/com.omniboard.core.plist
+  3) `launchctl load -w ~/Library/LaunchAgents/com.omniboard.core.plist`
+
+  Omniboard Core still recommends Electron `app.setLoginItemSettings` for most users — see docs/PHASE2_MACOS.md.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.omniboard.core</string>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <false/>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/local/bin/omniboard-desktop</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>OMNIBOARD_API_HOST</key>
+    <string>127.0.0.1</string>
+  </dict>
+  <key>StandardOutPath</key>
+  <string>/tmp/omniboard-launchd.out.log</string>
+  <key>StandardErrorPath</key>
+  <string>/tmp/omniboard-launchd.err.log</string>
+</dict>
+</plist>

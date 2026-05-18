@@ -1,0 +1,18 @@
+appId: com.omniboard.core
+productName: Omniboard
+directories:
+  output: release
+  buildResources: build
+files:
+  - dist/**/*
+  - dist-electron/**/*
+  - package.json
+mac:
+  category: public.app-category.productivity
+  target:
+    - dmg
+  hardenedRuntime: true
+  gatekeeperAssess: false
+dmg:
+  title: Omniboard
+  artifactName: Omniboard-${version}-${arch}.dmg

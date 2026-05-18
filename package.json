@@ -1,0 +1,20 @@
+{
+  "name": "omniboard-core",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Omniboard Core monorepo — local-first assistant shell (Electron + FastAPI + Ollama).",
+  "scripts": {
+    "bootstrap": "bash scripts/bootstrap.sh",
+    "vendor:openhuman": "bash scripts/vendor-openhuman.sh",
+    "openhuman:serve": "bash scripts/openhuman-core-serve.sh",
+    "dev": "concurrently -k -n backend,desktop -c blue,magenta \"npm run dev:backend\" \"npm run dev:desktop\"",
+    "dev:backend": "cd services/api && . venv/bin/activate && uvicorn app.main:app --reload --host 127.0.0.1 --port 8765",
+    "dev:desktop": "npm run dev --prefix apps/desktop",
+    "build": "npm run build --prefix apps/desktop",
+    "lint": "npm run lint --prefix apps/desktop",
+    "install:all": "npm install && npm install --prefix apps/desktop"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}

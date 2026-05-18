@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "connectors": [
+    {
+      "id": "mock_gmail",
+      "display_name": "Mock Gmail",
+      "kind": "email",
+      "auth": "none",
+      "required_scopes": ["mock.mail.read", "mock.mail.send"],
+      "notes": "Deterministic diagnostics only — no network I/O."
+    },
+    {
+      "id": "mock_discord",
+      "display_name": "Mock Discord",
+      "kind": "chat",
+      "auth": "none",
+      "required_scopes": ["mock.chat.read", "mock.chat.post"],
+      "notes": "Deterministic diagnostics only — no network I/O."
+    }
+  ]
+}

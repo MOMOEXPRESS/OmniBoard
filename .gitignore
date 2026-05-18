@@ -1,0 +1,47 @@
+# Node / frontend
+node_modules/
+**/node_modules/
+dist/
+**/dist/
+dist-electron/
+**/dist-electron/
+**/.vite/
+
+# Electron distribution artifacts (build locally with npm run dist)
+apps/desktop/release/
+*.log
+npm-debug.log*
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.Python
+venv/
+.venv/
+**/.venv/
+*.egg-info/
+.eggs/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Env and secrets
+.env
+.env.local
+.env.*.local
+
+# Local data (Chroma, SQLite, uploads, file workspace)
+services/api/data/
+
+# Vendored OpenHuman build artifacts (source is tracked)
+vendor/openhuman/node_modules/
+vendor/openhuman/**/node_modules/
+vendor/openhuman/target/
+vendor/openhuman/**/target/
+
+# OS / IDE
+.DS_Store
+.idea/
+.vscode/
+*.swp

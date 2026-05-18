@@ -1,0 +1,502 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/**
+ * Global cyberpunk glass styling.
+ *
+ * WHY separate file: keeps Tailwind utility noise out of TSX while preserving
+ * a cohesive theme beginners can tweak in one place.
+ */
+:root {
+  color-scheme: dark;
+}
+
+body.overlay-surface {
+  margin: 0;
+  min-height: 100vh;
+  background: transparent !important;
+  background-image: none !important;
+  overflow: hidden;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell,
+    Noto Sans, sans-serif;
+  background-color: #09090b;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+    radial-gradient(ellipse 80% 50% at 50% -20%, rgba(250, 250, 250, 0.06), transparent 55%);
+  background-size:
+    24px 24px,
+    24px 24px,
+    100% 100%;
+  color: #e4e4e7;
+}
+
+.glass-panel {
+  background: linear-gradient(145deg, rgba(24, 24, 27, 0.85), rgba(9, 9, 11, 0.72));
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 12px 48px rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(16px);
+}
+
+.overlay-hud {
+  pointer-events: auto;
+}
+
+.overlay-caption-stack p {
+  text-align: right;
+}
+
+/* Floating captions — no box, text floats over the desktop */
+.overlay-caption-line {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: none;
+  color: rgba(255, 255, 255, 0.94);
+  text-shadow:
+    0 0 24px rgba(0, 0, 0, 0.75),
+    0 2px 12px rgba(0, 0, 0, 0.9),
+    0 1px 2px rgba(0, 0, 0, 0.8);
+}
+
+.overlay-caption-enter {
+  animation: overlay-caption-slide-in 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.overlay-caption-exit {
+  animation: overlay-caption-fade-out 0.7s ease-out forwards;
+}
+
+@keyframes overlay-caption-slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(28px) translateY(6px);
+    filter: blur(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) translateY(0);
+    filter: blur(0);
+  }
+}
+
+@keyframes overlay-caption-fade-out {
+  from {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+}
+
+.overlay-hint {
+  color: rgba(255, 255, 255, 0.55);
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.85);
+}
+
+.overlay-hint:hover {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+/* Orb hover pulse (P5) */
+.jarvis-orb-hover {
+  transform: scale(1.08);
+  border-color: rgba(52, 211, 153, 0.55) !important;
+  box-shadow:
+    0 0 32px rgba(52, 211, 153, 0.45),
+    0 0 64px rgba(52, 211, 153, 0.15);
+}
+
+.jarvis-orb-hover .jarvis-outer-glow {
+  opacity: 1 !important;
+  animation-duration: 1.6s !important;
+}
+
+/* Golden holographic orb */
+@keyframes golden-core-breathe {
+  0%,
+  100% {
+    transform: scale(0.88);
+    opacity: 0.75;
+  }
+  50% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+}
+
+@keyframes golden-halo-pulse {
+  0%,
+  100% {
+    transform: scale(0.95);
+    opacity: 0.45;
+  }
+  50% {
+    transform: scale(1.05);
+    opacity: 0.85;
+  }
+}
+
+@keyframes golden-ring-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes golden-filament-pulse {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 0.95;
+  }
+}
+
+@keyframes golden-spark-twinkle {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.85);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.2);
+  }
+}
+
+.golden-core-breathe {
+  animation: golden-core-breathe var(--golden-breathe, 2.4s) ease-in-out infinite;
+}
+
+.golden-halo-pulse {
+  transform-origin: 50px 50px;
+  animation: golden-halo-pulse 3.6s ease-in-out infinite;
+}
+
+.golden-ring-a {
+  animation: golden-ring-spin 18s linear infinite;
+}
+
+.golden-ring-b {
+  animation: golden-ring-spin 26s linear infinite reverse;
+}
+
+.golden-filament {
+  animation: golden-filament-pulse 2.2s ease-in-out infinite;
+}
+
+.golden-spark {
+  transform-origin: center;
+  animation: golden-spark-twinkle 2.8s ease-in-out infinite;
+}
+
+.golden-orb-smooth-hover {
+  transition:
+    transform 0.55s cubic-bezier(0.22, 1, 0.36, 1),
+    filter 0.55s ease;
+  will-change: transform;
+}
+
+.golden-orb-hovered {
+  transform: scale(1.05);
+  filter: drop-shadow(0 0 28px rgba(251, 191, 36, 0.6));
+}
+
+.golden-orb-shell:hover .golden-ring-a,
+.golden-orb-hovered .golden-ring-a {
+  animation-duration: 11s;
+}
+
+.golden-orb-shell:hover .golden-ring-b,
+.golden-orb-hovered .golden-ring-b {
+  animation-duration: 15s;
+}
+
+.golden-orb-shell:hover .golden-ring-c,
+.golden-orb-hovered .golden-ring-c {
+  animation-duration: 22s;
+}
+
+.golden-ring-c {
+  animation: golden-ring-spin 32s linear infinite reverse;
+}
+
+.golden-orb-active .golden-core-breathe {
+  animation-duration: 1.4s;
+}
+
+.golden-orb-think .golden-core-breathe {
+  animation-duration: 0.9s;
+}
+
+/* Jarvis-style breathing orb */
+@keyframes jarvis-breathe {
+  0%,
+  100% {
+    transform: scale(0.92);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 0.95;
+  }
+}
+
+@keyframes jarvis-filament-pulse {
+  0%,
+  100% {
+    opacity: 0.2;
+    stroke-dashoffset: 8;
+  }
+  50% {
+    opacity: 0.85;
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes jarvis-node-glow {
+  0%,
+  100% {
+    opacity: 0.45;
+    r: 2;
+  }
+  50% {
+    opacity: 1;
+    r: 3;
+  }
+}
+
+@keyframes jarvis-heart-beat {
+  0%,
+  100% {
+    transform: scale(0.9);
+    opacity: 0.5;
+  }
+  50% {
+    transform: scale(1.15);
+    opacity: 1;
+  }
+}
+
+@keyframes jarvis-outer-glow {
+  0%,
+  100% {
+    filter: blur(8px);
+    opacity: 0.35;
+  }
+  50% {
+    filter: blur(14px);
+    opacity: 0.75;
+  }
+}
+
+.jarvis-breathe {
+  animation: jarvis-breathe 3.2s ease-in-out infinite;
+}
+
+.jarvis-filament {
+  stroke-dasharray: 4 6;
+  animation: jarvis-filament-pulse 2.4s ease-in-out infinite;
+}
+
+.jarvis-node {
+  animation: jarvis-node-glow 2.8s ease-in-out infinite;
+}
+
+.jarvis-heart {
+  transform-origin: 32px 32px;
+  animation: jarvis-heart-beat 2s ease-in-out infinite;
+}
+
+.jarvis-outer-glow {
+  animation: jarvis-outer-glow 3.5s ease-in-out infinite;
+}
+
+.jarvis-inner-pulse {
+  animation: jarvis-breathe 2.6s ease-in-out infinite;
+}
+
+.drag-region {
+  -webkit-app-region: drag;
+}
+
+.no-drag {
+  -webkit-app-region: no-drag;
+}
+
+@keyframes board-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes board-transcript-exit {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-56px);
+    filter: blur(3px);
+  }
+}
+
+.animate-fade-in {
+  animation: board-fade-in 0.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-slide-up-out {
+  animation: board-transcript-exit 0.65s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+.glance-widget {
+  background: linear-gradient(160deg, rgba(39, 39, 42, 0.92), rgba(24, 24, 27, 0.88));
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow:
+    0 4px 24px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(20px);
+  transition:
+    transform 0.2s ease,
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.glance-widget:hover {
+  transform: translateY(-2px) scale(1.02);
+  border-color: rgba(251, 191, 36, 0.35);
+  box-shadow:
+    0 8px 32px rgba(0, 0, 0, 0.5),
+    0 0 20px rgba(251, 191, 36, 0.12);
+}
+
+.glance-widget:active {
+  transform: translateY(0) scale(0.98);
+}
+
+.glance-widget-weather {
+  background: linear-gradient(165deg, rgba(56, 132, 255, 0.55), rgba(22, 78, 180, 0.42));
+  border-color: rgba(120, 175, 255, 0.45);
+  box-shadow:
+    0 6px 28px rgba(30, 100, 220, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.glance-widget-market {
+  background: linear-gradient(165deg, rgba(28, 28, 32, 0.95), rgba(18, 18, 22, 0.92));
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+.glance-widget-news {
+  min-height: 6rem;
+}
+
+.glance-news-line-in {
+  animation: glance-news-slide-in 0.35s ease-out forwards;
+}
+
+.glance-news-line-out {
+  animation: glance-news-slide-out 0.28s ease-in forwards;
+}
+
+@keyframes glance-news-slide-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes glance-news-slide-out {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+}
+
+.glance-market-pulse {
+  animation: glance-market-flash 0.65s ease-out;
+}
+
+@keyframes glance-market-flash {
+  0% {
+    box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.45);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(52, 211, 153, 0);
+  }
+}
+
+.glance-news-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.15) transparent;
+}
+
+.glance-news-scroll::-webkit-scrollbar {
+  width: 4px;
+}
+
+.glance-news-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.15);
+  border-radius: 4px;
+}
+
+.overlay-orb-dismiss {
+  animation: overlay-orb-shrink 0.55s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+.overlay-dismiss-label {
+  animation: overlay-dismiss-fade 0.55s ease-out forwards;
+}
+
+@keyframes overlay-orb-shrink {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.15) translateY(24px);
+    filter: blur(6px);
+  }
+}
+
+@keyframes overlay-dismiss-fade {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  20% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}

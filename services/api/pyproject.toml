@@ -1,0 +1,11 @@
+[project]
+name = "omniboard-api"
+version = "0.1.0"
+description = "FastAPI service for Omniboard Core (local-first assistant API)."
+readme = "README.md"
+requires-python = ">=3.11,<3.13"
+dependencies = []
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
